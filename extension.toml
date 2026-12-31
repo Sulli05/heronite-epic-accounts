@@ -1,12 +1,18 @@
 api = 1
 id = "epic-accounts"
 name = "Cuentas Epic"
-version = "1.1.0"
+version = "1.2.0"
 author = "sullivan"
 license = "MIT"
 homepage = "https://github.com/Sulli05/heronite-epic-accounts"
 description = "Respaldar y cargar varias cuentas de Epic en Heronite sin cerrar sesión en el launcher: guarda el user.json de Legendary en el almacenamiento del plugin y lo restaura al cambiar de cuenta."
 main = "main.js"
+
+# Las sesiones respaldadas (con refresh token) se guardan con
+# secrets.* en el llavero del sistema, nunca en storage.* (que entra en
+# los backups de la Collection). Sin este permiso no hay respaldo.
+[permissions.auth]
+secrets = true
 
 # Las carpetas de Heronite donde viven la sesión de Epic (user.json de
 # Legendary) y la configuración mostrada (store/config.json). Solo se

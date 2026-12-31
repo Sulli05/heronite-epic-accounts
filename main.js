@@ -1,8 +1,10 @@
 // Cuentas Epic: respaldar y cargar varias sesiones de Epic (Legendary)
 // sin pasar por el launcher de Epic.
 //
-// Los respaldos viven en el almacenamiento interno del plugin
-// (storage.*, un JSON por cuenta). Cambiar de cuenta escribe el
+// Las sesiones (tokens) viven en el llavero del sistema vía
+// secrets.* — nunca en storage.*, que se incluye en los backups de la
+// Collection. En storage solo hay metadatos (nombre, displayName,
+// account_id, fecha). Cambiar de cuenta escribe el
 // user.json respaldado sobre el de Heronite y actualiza el userInfo de
 // store/config.json. Las carpetas de Heronite se acceden solo con los
 // permisos que el usuario concedió en los ajustes del plugin.
@@ -171,8 +173,7 @@ async function listAccounts(ctx) {
         name: String(key).slice(PREFIX.length),
         displayName: value.displayName ?? "",
         account_id: value.account_id ?? "",
-        refresh_token: value.refresh_token ?? "",
-        json: value.json ?? "",
+        savedAt: value.savedAt ?? "",
       });
     }
   }
@@ -180,8 +181,11 @@ async function listAccounts(ctx) {
   return accounts;
 }
 
-const sameSession = (a, b) =>
-  a.account_id && a.account_id === b.account_id && a.refresh_token && a.refresh_token === b.refresh_token;
+// El texto completo del user.json respaldado, desde el llavero del
+// sistema. null si no hay respaldo con ese nombre.
+async function getSessionText(ctx, name) {
+  return await ctx.call("secrets.get", { key: PREFIX + name });
+}
 
 // Respaldar la sesión actual con un nombre. Devuelve {status, name}:
 // "created" | "duplicate" (mismo hash de sesión ya respaldado).
@@ -190,16 +194,28 @@ async function saveCurrent(ctx, rawName, t) {
   if (!name) throw new Error(t.missingName);
   const { text, parsed } = await readCurrent(ctx, t);
   const accounts = await listAccounts(ctx);
-  const dup = accounts.find((a) => sameSession(a, parsed));
-  if (dup) return { status: "duplicate", name: dup.name, displayName: dup.displayName };
+  for (const a of accounts) {
+    if (a.account_id !== parsed.account_id) continue;
+    const storedText = await getSessionText(ctx, a.name);
+    if (!storedText) continue;
+    try {
+      const stored = JSON.parse(storedText);
+      if (stored.refresh_token && stored.refresh_token === parsed.refresh_token) {
+        return { status: "duplicate", name: a.name, displayName: a.displayName };
+      }
+    } catch {
+      // Un respaldo con el texto dañado no bloqueará uno nuevo.
+    }
+  }
   if (accounts.some((a) => a.name === name)) throw new Error(fmt(t.existsDifferent, { name }));
+  // Primero el token al llavero: si el keyring no está disponible,
+  // se aborta sin guardar nada (nunca se cae a texto plano).
+  await ctx.call("secrets.set", { key: PREFIX + name, value: text });
   await ctx.call("storage.set", {
     key: PREFIX + name,
     value: {
       displayName: parsed.displayName,
       account_id: parsed.account_id,
-      refresh_token: parsed.refresh_token ?? "",
-      json: text,
       savedAt: new Date().toISOString(),
     },
   });
@@ -208,12 +224,13 @@ async function saveCurrent(ctx, rawName, t) {
 
 // Escribir la cuenta respaldada sobre la configuración de Heronite.
 async function applyAccount(ctx, acc, t) {
-  if (!acc?.json) throw new Error(t.emptyBackup);
+  const sessionText = acc?.name ? await getSessionText(ctx, acc.name) : null;
+  if (!sessionText) throw new Error(t.emptyBackup);
   const h = await needLegendary(ctx, t);
   await ctx.call("files.writeText", {
     handle: h.legendary,
     rel: USER_REL,
-    content: acc.json,
+    content: sessionText,
     overwrite: true,
   });
   let storeNote = "";
@@ -333,14 +350,19 @@ export async function onSurface({ surface, phase, state, msg }, ctx) {
           } else {
             const acc = accounts.find((a) => a.name === old);
             if (!acc) throw new Error(fmt(t.notExists, { name: old }));
-            await ctx.call("storage.set", { key: PREFIX + name, value: { displayName: acc.displayName, account_id: acc.account_id, refresh_token: acc.refresh_token, json: acc.json } });
+            const sessionText = await getSessionText(ctx, old);
+            if (!sessionText) throw new Error(t.emptyBackup);
+            await ctx.call("secrets.set", { key: PREFIX + name, value: sessionText });
+            await ctx.call("storage.set", { key: PREFIX + name, value: { displayName: acc.displayName, account_id: acc.account_id, savedAt: acc.savedAt || new Date().toISOString() } });
             await ctx.call("storage.delete", { key: PREFIX + old });
+            await ctx.call("secrets.delete", { key: PREFIX + old });
             s = { ...s, note: { tone: "success", text: fmt(t.renamed, { old, new: name, display: acc.displayName }) } };
           }
         }
       }
     } else if (action.startsWith("delete:")) {
       const name = action.slice("delete:".length);
+      await ctx.call("secrets.delete", { key: PREFIX + name });
       await ctx.call("storage.delete", { key: PREFIX + name });
       s = { ...s, note: { tone: "success", text: fmt(t.deleted, { name }) } };
     }
@@ -400,16 +422,28 @@ async function page(ctx, s, t) {
     ],
   });
 
-  const rows = accounts.map((a) => ({
-    type: "row",
-    wrap: true,
-    children: [
-      { type: "text", text: active && a.account_id === active.account_id && a.refresh_token === active.refresh_token ? `${a.name} — ${a.displayName}${t.activeSuffix}` : `${a.name} — ${a.displayName}` },
-      { type: "button", label: t.loadBtn, icon: "log-in", action: `load:${a.name}`, disabled: !configured },
-      { type: "button", label: t.renameBtn, action: `rename:${a.name}` },
-      { type: "button", label: t.deleteBtn, variant: "danger", action: `delete:${a.name}`, confirm: fmt(t.deleteConfirm, { name: a.name }) },
-    ],
-  }));
+  const rows = [];
+  for (const a of accounts) {
+    let isActive = false;
+    if (active && a.account_id === active.account_id) {
+      try {
+        const storedText = await getSessionText(ctx, a.name);
+        isActive = storedText ? JSON.parse(storedText).refresh_token === active.refresh_token : false;
+      } catch {
+        isActive = false;
+      }
+    }
+    rows.push({
+      type: "row",
+      wrap: true,
+      children: [
+        { type: "text", text: isActive ? `${a.name} — ${a.displayName}${t.activeSuffix}` : `${a.name} — ${a.displayName}` },
+        { type: "button", label: t.loadBtn, icon: "log-in", action: `load:${a.name}`, disabled: !configured },
+        { type: "button", label: t.renameBtn, action: `rename:${a.name}` },
+        { type: "button", label: t.deleteBtn, variant: "danger", action: `delete:${a.name}`, confirm: fmt(t.deleteConfirm, { name: a.name }) },
+      ],
+    });
+  }
 
   body.push({
     type: "section",
