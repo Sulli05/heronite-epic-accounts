@@ -1,0 +1,72 @@
+api = 1
+id = "epic-accounts"
+name = "Cuentas Epic"
+version = "1.1.0"
+author = "sullivan"
+license = "MIT"
+homepage = "https://github.com/Sulli05/heronite-epic-accounts"
+description = "Respaldar y cargar varias cuentas de Epic en Heronite sin cerrar sesión en el launcher: guarda el user.json de Legendary en el almacenamiento del plugin y lo restaura al cambiar de cuenta."
+main = "main.js"
+
+# Las carpetas de Heronite donde viven la sesión de Epic (user.json de
+# Legendary) y la configuración mostrada (store/config.json). Solo se
+# accede a las dos carpetas que el usuario elija aquí.
+[permissions.files]
+pick = [
+  { id = "legendary-folder", kind = "folder", access = "read-write", purpose = "Leer y escribir el user.json de la cuenta de Epic (carpeta legendary de Heronite)" },
+  { id = "store-folder", kind = "folder", access = "read-write", purpose = "Actualizar el userInfo mostrado en Heronite al cambiar de cuenta (carpeta store de Heronite)" },
+]
+
+[[contributes.commands]]
+id = "load"
+label = "Cargar cuenta Epic…"
+icon = "log-in"
+
+[[contributes.commands]]
+id = "backup"
+label = "Respaldar cuenta actual de Epic…"
+icon = "save"
+
+[[contributes.commands]]
+id = "manage"
+label = "Cuentas Epic: administrar…"
+icon = "account-circle"
+
+[[contributes.sidebar]]
+id = "load"
+label = "Cargar cuenta Epic…"
+icon = "log-in"
+command = "load"
+
+[[contributes.nav_pages]]
+id = "manage"
+label = "Cuentas Epic"
+icon = "account-circle"
+surface = "manage"
+
+[[settings]]
+key = "legendaryFolder"
+type = "folder"
+label = "Carpeta de sesión de Epic (legendary)"
+help = "Ruta habitual: ~/.local/share/heronite/legendaryConfig/legendary (donde está el user.json de la cuenta activa). Elígela aquí; cámbiala solo si tu Heronite está en otra ubicación."
+pick = "legendary-folder"
+
+[[settings]]
+key = "storeFolder"
+type = "folder"
+label = "Carpeta de configuración (store)"
+help = "Ruta habitual: ~/.local/share/heronite/store (donde está el config.json cuyo userInfo se actualiza al cambiar de cuenta). Elígela aquí; cámbiala solo si tu Heronite está en otra ubicación."
+pick = "store-folder"
+
+[translations.en]
+"Respaldar y cargar varias cuentas de Epic en Heronite sin cerrar sesión en el launcher: guarda el user.json de Legendary en el almacenamiento del plugin y lo restaura al cambiar de cuenta." = "Back up and switch between multiple Epic accounts in Heronite without the Epic launcher: stores each account's Legendary user.json in the plugin storage and restores it on switch."
+"Leer y escribir el user.json de la cuenta de Epic (carpeta legendary de Heronite)" = "Read and write the Epic account user.json (Heronite's legendary folder)"
+"Actualizar el userInfo mostrado en Heronite al cambiar de cuenta (carpeta store de Heronite)" = "Update the userInfo shown in Heronite when switching accounts (Heronite's store folder)"
+"Cargar cuenta Epic…" = "Load Epic account…"
+"Respaldar cuenta actual de Epic…" = "Back up current Epic account…"
+"Cuentas Epic: administrar…" = "Epic accounts: manage…"
+"Cuentas Epic" = "Epic accounts"
+"Carpeta de sesión de Epic (legendary)" = "Epic session folder (legendary)"
+"Ruta habitual: ~/.local/share/heronite/legendaryConfig/legendary (donde está el user.json de la cuenta activa). Elígela aquí; cámbiala solo si tu Heronite está en otra ubicación." = "Usual path: ~/.local/share/heronite/legendaryConfig/legendary (where the active account's user.json lives). Choose it here; change it only if your Heronite lives elsewhere."
+"Carpeta de configuración (store)" = "Configuration folder (store)"
+"Ruta habitual: ~/.local/share/heronite/store (donde está el config.json cuyo userInfo se actualiza al cambiar de cuenta). Elígela aquí; cámbiala solo si tu Heronite está en otra ubicación." = "Usual path: ~/.local/share/heronite/store (where the config.json lives whose userInfo is updated when switching accounts). Choose it here; change it only if your Heronite lives elsewhere."
