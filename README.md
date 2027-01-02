@@ -56,16 +56,22 @@ read them controls the Epic account session.
 
 ## Setup
 
-1. Install the package (`epic-accounts-1.2.0.heronite-ext`) with
+1. Install the package (`epic-accounts-1.3.0.heronite-ext`) with
    *Install from file…* in Heronite (Add-ons → Extensions), or install
    this folder as an extension.
-2. In **Settings → Extensions → Epic Accounts**, choose:
-   - `~/.local/share/heronite/legendaryConfig/legendary` (holds `user.json`)
-   - `~/.local/share/heronite/store` (holds `config.json`)
+2. In **Settings → Extensions → Epic Accounts**, choose the folders
+   where Heronite keeps the Epic session and its shown configuration.
+   The usual paths are:
 
-   On other systems these are the equivalent folders inside Heronite's
-   data directory. Change them in those settings only if your Heronite
-   data lives elsewhere.
+   | | Legendary session (`user.json`) | Store config (`config.json`) |
+   | --- | --- | --- |
+   | Linux | `~/.local/share/heronite/legendaryConfig/legendary` | `~/.local/share/heronite/store` |
+   | Windows | `%APPDATA%\heronite\data\legendaryConfig\legendary` | `%APPDATA%\heronite\data\store` |
+
+   On Windows portable installs, use the `data` folder next to the
+   program instead of `%APPDATA%`. The extension detects the OS and
+   shows the suggested path for yours; change the folders in settings
+   only if your Heronite data lives elsewhere.
 3. Sign in to Epic in Heronite as usual, open the **Epic Accounts**
    page, and back up the current account under a name. Repeat for each
    account. Afterwards, switching is instant from the menu.
@@ -83,7 +89,7 @@ says so in its confirmation message.
 
 ```sh
 heronite-rs ext check .
-heronite-rs ext pack . dist   # dist/epic-accounts-1.2.0.heronite-ext
+heronite-rs ext pack . dist   # dist/epic-accounts-1.3.0.heronite-ext
 ```
 
 ## License

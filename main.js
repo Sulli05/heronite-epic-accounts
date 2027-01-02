@@ -41,7 +41,8 @@ const STR = {
     backedUp: "Cuenta respaldada: {name} ({display}).",
     duplicate: "Esa sesión ya está respaldada como «{name}» ({display}); no se duplicó.",
     failed: "Cuentas Epic: {error}",
-    bannerMissing: "Faltan las carpetas de Heronite. Elígelas en Ajustes → Extensiones → Cuentas Epic: ~/.local/share/heronite/legendaryConfig/legendary y ~/.local/share/heronite/store.",
+    bannerMissing: "Faltan las carpetas de Heronite. Elígelas en Ajustes → Extensiones → Cuentas Epic. Ruta sugerida: {legendary} y {store}.{portable}",
+    portableNote: " Si usas la copia portable de Heronite, usa la carpeta «data» junto al programa.",
     activeLabel: "Cuenta activa",
     backedLabel: "Cuentas respaldadas",
     backupSection: "Respaldar la cuenta actual",
@@ -85,7 +86,8 @@ const STR = {
     backedUp: "Account backed up: {name} ({display}).",
     duplicate: "That session is already backed up as '{name}' ({display}); not duplicated.",
     failed: "Epic Accounts: {error}",
-    bannerMissing: "Heronite folders are missing. Choose them in Settings → Extensions → Epic Accounts: ~/.local/share/heronite/legendaryConfig/legendary and ~/.local/share/heronite/store.",
+    bannerMissing: "Heronite folders are missing. Choose them in Settings → Extensions → Epic Accounts. Suggested path: {legendary} and {store}.{portable}",
+    portableNote: " If you use the portable copy of Heronite, use the 'data' folder next to the program.",
     activeLabel: "Active account",
     backedLabel: "Backed-up accounts",
     backupSection: "Back up the current account",
@@ -113,11 +115,21 @@ const fmt = (s, vars = {}) => Object.entries(vars).reduce((acc, [k, v]) => acc.r
 
 async function texts(ctx) {
   try {
-    const lang = (await ctx.call("app.info", {})).language ?? "";
-    return lang.toLowerCase().startsWith("en") ? STR.en : STR.es;
+    const info = await ctx.call("app.info", {});
+    const lang = (info.language ?? "").toLowerCase();
+    return { t: lang.startsWith("en") ? STR.en : STR.es, os: info.os === "windows" ? "windows" : "linux" };
   } catch {
-    return STR.es;
+    return { t: STR.es, os: "linux" };
   }
+}
+
+// Ruta habitual de las carpetas de Heronite según el sistema. En
+// Windows la data es %APPDATA%\heronite\data (o «data» junto al
+// programa en la copia portable); en Linux, ~/.local/share/heronite.
+function suggestedPaths(os) {
+  return os === "windows"
+    ? { legendary: "%APPDATA%\\heronite\\data\\legendaryConfig\\legendary", store: "%APPDATA%\\heronite\\data\\store" }
+    : { legendary: "~/.local/share/heronite/legendaryConfig/legendary", store: "~/.local/share/heronite/store" };
 }
 
 const oneLine = (e) => String(e?.message ?? e).replace(/\s+/g, " ").slice(0, 200);
@@ -259,7 +271,7 @@ async function notify(ctx, message, tone = "success", action) {
 }
 
 export async function onCommand({ command }, ctx) {
-  const t = await texts(ctx);
+  const { t } = await texts(ctx);
   try {
     if (command === "load") {
       const accounts = await listAccounts(ctx);
@@ -312,7 +324,7 @@ export async function onCommand({ command }, ctx) {
 
 export async function onSurface({ surface, phase, state, msg }, ctx) {
   if (surface !== "manage") return { effects: [{ effect: "close" }] };
-  const t = await texts(ctx);
+  const { t, os } = await texts(ctx);
   let s = phase === "open" || !state ? { note: null, draft: "" } : { ...state };
   const action = msg?.action ?? "";
 
@@ -370,10 +382,10 @@ export async function onSurface({ surface, phase, state, msg }, ctx) {
     s = { ...s, note: { tone: "danger", text: oneLine(e) } };
   }
 
-  return { surface: await page(ctx, s, t), state: s };
+  return { surface: await page(ctx, s, t, os), state: s };
 }
 
-async function page(ctx, s, t) {
+async function page(ctx, s, t, os) {
   const h = await handles(ctx);
   const configured = Boolean(h.legendary);
   const accounts = await listAccounts(ctx);
@@ -388,7 +400,11 @@ async function page(ctx, s, t) {
 
   const body = [];
   if (!configured) {
-    body.push({ type: "banner", tone: "warning", text: t.bannerMissing });
+    body.push({
+      type: "banner",
+      tone: "warning",
+      text: fmt(t.bannerMissing, { ...suggestedPaths(os), portable: os === "windows" ? t.portableNote : "" }),
+    });
   }
   if (active) {
     body.push({
